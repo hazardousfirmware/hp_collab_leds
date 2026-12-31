@@ -1,0 +1,1 @@
+d", SUBSYSTEM=="leds", KERNEL=="hp::call_answer|hp::call_decline|hp::share_present", RUN+="/bin/chgrp leds /sys%p/brightness /sys%p/trigger", RUN+="/bin/chmod 0664 /sys%p/brightness /sys%p/trigger"
