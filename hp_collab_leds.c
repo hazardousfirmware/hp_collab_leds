@@ -8,6 +8,11 @@
 #define HPWMI_BIOS_GUID "5FB7F034-2C63-45E9-BE91-3D44E2C707E4"
 #define HPWMI_LED_CMD   0x0002000E
 #define HPWMI_LED_TYPE  0x00000002
+#define HPWMI_MAGIC 0x55434553 /* "SECU" */
+
+#define LED_MASK_ANSWER 0x01
+#define LED_MASK_DECLINE 0x02
+#define LED_MASK_SHARE 0x04
 
 struct bios_args {
 	u32 signature;
@@ -27,7 +32,7 @@ static DEFINE_MUTEX(hp_led_lock);
 static int hp_wmi_set_collab_led(u8 mask, u8 state)
 {
 	struct bios_args args = {
-		.signature = 0x55434553, /* "SECU" */
+		.signature = HPWMI_MAGIC,
 		.command = HPWMI_LED_CMD,
 		.commandtype = HPWMI_LED_TYPE,
 		.datasize = 3,
@@ -56,8 +61,9 @@ static int hp_wmi_set_collab_led(u8 mask, u8 state)
 		ret = -EIO;
 	} else {
 		ret_data = (struct bios_return *)obj->buffer.pointer;
-		if (ret_data->return_code != 0)
+		if (ret_data->return_code != 0) {
 			ret = -EINVAL;
+		}
 	}
 	kfree(obj);
 out:
@@ -67,17 +73,17 @@ out:
 
 static int answer_led_set(struct led_classdev *cdev, enum led_brightness val)
 {
-	return hp_wmi_set_collab_led(0x01, val ? 1 : 0);
+	return hp_wmi_set_collab_led(LED_MASK_ANSWER, val ? 1 : 0);
 }
 
 static int decline_led_set(struct led_classdev *cdev, enum led_brightness val)
 {
-	return hp_wmi_set_collab_led(0x02, val ? 1 : 0);
+	return hp_wmi_set_collab_led(LED_MASK_DECLINE, val ? 1 : 0);
 }
 
 static int share_led_set(struct led_classdev *cdev, enum led_brightness val)
 {
-	return hp_wmi_set_collab_led(0x04, val ? 1 : 0);
+	return hp_wmi_set_collab_led(LED_MASK_SHARE, val ? 1 : 0);
 }
 
 static struct led_classdev answer_led = {
@@ -102,23 +108,26 @@ static int __init hp_collab_leds_init(void)
 {
 	int ret;
 
-	if (!wmi_has_guid(HPWMI_BIOS_GUID))
+	if (!wmi_has_guid(HPWMI_BIOS_GUID)) {
 		return -ENODEV;
+	}
 
 	/* Turn all 3 LEDs off cleanly at startup */
-	hp_wmi_set_collab_led(0x07, 0);
+	hp_wmi_set_collab_led( (LED_MASK_ANSWER | LED_MASK_DECLINE | LED_MASK_SHARE) , 0);
 
 	ret = led_classdev_register(NULL, &answer_led);
-	if (ret)
+	if (ret) {
 		return ret;
+	}
 
 	ret = led_classdev_register(NULL, &decline_led);
 	if (ret)
 		goto err_decline;
 
 	ret = led_classdev_register(NULL, &share_led);
-	if (ret)
+	if (ret) {
 		goto err_share;
+	}
 
 	return 0;
 
@@ -131,7 +140,7 @@ err_decline:
 
 static void __exit hp_collab_leds_exit(void)
 {
-	hp_wmi_set_collab_led(0x07, 0);
+	hp_wmi_set_collab_led( (LED_MASK_ANSWER | LED_MASK_DECLINE | LED_MASK_SHARE), 0);
 	led_classdev_unregister(&share_led);
 	led_classdev_unregister(&decline_led);
 	led_classdev_unregister(&answer_led);
